@@ -14,3 +14,10 @@ sample_figures/
 proceval-v1.*/
 eval_*.json
 agent_run.log
+.env
+.env.*
+!.env.example
+.DS_Store
+.coverage
+htmlcov/
+*.log
