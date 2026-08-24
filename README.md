@@ -8,6 +8,64 @@ that survives 100% AST-mutation audits, and hooks for evaluating LLMs against
 the release — including test-time compute scaling studies and
 publication-quality analytics.
 
+## 30-second quickstart
+
+```bash
+pip install -e ".[ui,hf]"        # core + dashboard + Hub publishing
+proceval demo                    # live: synthesize -> Z3 proof -> mutation kill -> mock eval
+proceval ui                      # interactive dashboard at http://localhost:8501
+```
+
+## Architecture flow
+
+```mermaid
+flowchart LR
+    subgraph Generation["Generation (proceval generate)"]
+        A["CLI --domain --difficulty"] --> B["Domain generators<br/>(arrays / graphs / automata)"]
+        B --> C["Z3 verifier<br/>SAT + uniqueness (model exclusion)"]
+        C --> D["VerifiedProblem<br/>+ oracle cross-check"]
+    end
+    subgraph Quality["Verification gates"]
+        D --> E["AST mutator"]
+        E --> F["100% kill-score gate"]
+    end
+    subgraph Evaluation["Evaluation (proceval eval)"]
+        D --> G["runner / search<br/>(flat, best-of-N, repair)"]
+        G --> H["Pass@k + token accounting"]
+    end
+    subgraph Delivery["Delivery & analytics"]
+        D --> I["JSONL / Parquet"]
+        I --> J["HF Hub (push-hf)"]
+        H --> K["Pareto / heatmap figures"]
+        D --> L["Streamlit UI"]
+        H --> L
+    end
+```
+
+## Official benchmark: `proceval_v1`
+
+Built by `python scripts/generate_official_v1.py` (seed 20260824) — every
+number below is reproduced deterministically from the manifest:
+
+| Statistic | Value |
+| --------- | ----- |
+| Problems | 300 (100 arrays · 100 graphs · 100 automata) |
+| Difficulty split | 75 easy · 75 medium · 75 hard · 75 extreme |
+| Z3-proven unique | **300 / 300** (zero unverified items) |
+| AST mutation kill rate | **100.0%** (391 / 391 mutants) |
+| Estimated prompt-token footprint | 67,515 (arrays 20,427 · graphs 22,161 · automata 24,927) |
+| Artifact size | 1.0 MB JSONL · 64 KB Parquet (SHA-256 pinned in `artifacts/manifest.json`) |
+
+Sample figures regenerated from live runs by
+`python scripts/generate_assets.py`:
+
+![Compute-accuracy Pareto across difficulty tiers](docs/assets/pareto_scaling.png)
+
+![Mutation kill rate vs accuracy](docs/assets/mutation_kill_rate.png)
+
+![Failure-mode distribution by domain](docs/assets/domain_breakdown.png)
+
+
 ## Architecture
 
 ```

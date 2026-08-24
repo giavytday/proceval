@@ -210,7 +210,36 @@ class AstMutator:
 
         outcomes = await asyncio.gather(*(run_one(mutant) for mutant in mutants))
         duration_ms = (time.perf_counter() - started) * 1000.0
+        return self._build_report(problem, list(outcomes), duration_ms)
 
+    async def audit_problem_stepwise(
+        self,
+        problem: VerifiedProblem,
+        *,
+        on_outcome: Callable[[MutantOutcome], None] | None = None,
+    ) -> MutationReport:
+        """Run mutants sequentially, invoking ``on_outcome`` after each.
+
+        Sequential execution suits live demos and progress UIs where each
+        result should appear as soon as it is known.
+        """
+        started = time.perf_counter()
+        mutants = self.generate_mutants(problem.spec.reference_solution)
+        outcomes: list[MutantOutcome] = []
+        for mutant in mutants:
+            outcome = await self._execute_mutant(mutant, problem.test_cases)
+            outcomes.append(outcome)
+            if on_outcome is not None:
+                on_outcome(outcome)
+        duration_ms = (time.perf_counter() - started) * 1000.0
+        return self._build_report(problem, outcomes, duration_ms)
+
+    def _build_report(
+        self,
+        problem: VerifiedProblem,
+        outcomes: list[MutantOutcome],
+        duration_ms: float,
+    ) -> MutationReport:
         killed = sum(1 for outcome in outcomes if outcome.status is MutantStatus.KILLED)
         survivors = tuple(o for o in outcomes if o.status is MutantStatus.SURVIVED)
         total = len(outcomes)

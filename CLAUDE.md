@@ -34,6 +34,7 @@ self-repair strategies.
 | `src/eval/runner.py` | Flat-sampling evaluation loop; prompt building; sandbox execution; error taxonomy. |
 | `src/eval/search.py` | Test-time compute strategies: `best-of-n`, `sequential-repair`; token accounting. |
 | `src/eval/metrics.py` | Unbiased Pass@k (`1 - C(n-c,k)/C(n,k)`), latency stats, `EvaluationReport` models. |
+| `src/demo.py` | Zero-config `proceval demo`: live synthesis, Z3 proof trace, rich.live mutation kill log, mock Pass@k. |
 | `src/analytics/plots.py` | Matplotlib (Agg) figures: compute Pareto, failure heatmap, mutation-vs-accuracy. |
 | `src/exporters/jsonl.py` | Dataset serialization/deserialization (one verified problem per line). |
 | `src/exporters/hf_dataset.py` | Hugging Face records + Parquet export (optional `hf` extra). |
@@ -41,6 +42,8 @@ self-repair strategies.
 | `src/ui/app.py` | Streamlit dashboard (Problem Explorer, Mutation Inspector, Leaderboard); helpers are pure and unit-tested without Streamlit. |
 | `src/cli.py` | Typer CLI: `generate`, `verify`, `audit`, `eval`, `report`, `plot`, `export-hf`, `push-hf`, `ui`. |
 | `scripts/build_benchmark.py` | Curated `proceval-v1.0` release builder with validation gates. |
+| `scripts/generate_official_v1.py` | Official `proceval_v1` builder (artifacts/ + manifest with hashes & token footprint). |
+| `scripts/generate_assets.py` | Renders docs/assets figures from deterministic sample runs. |
 | `scripts/verify.sh` | Deterministic verifier: ruff + mypy + pytest + smoke benchmark. |
 | `scripts/agent-task.sh` | Autonomous agent loop with circuit breakers and gated commits. |
 | `tests/` | pytest suite; the safety net for every invariant below. |
@@ -97,12 +100,13 @@ source .venv/bin/activate                 # or: use .venv/bin/<tool> directly
 ruff check src tests                      # lint
 ruff format src tests                     # formatting
 mypy src                                  # type check
-pytest -v                                 # full test suite (116 tests)
+pytest -v                                 # full test suite
 
 # generation / validation
 proceval generate --num-samples 5 --domain arrays --difficulty hard --seed 42 --output out.jsonl
 proceval verify out.jsonl                 # re-prove Z3 uniqueness of a dataset
 proceval audit out.jsonl                  # mutation audit; exit 1 on any survivor
+proceval demo                             # zero-config live walkthrough
 
 # evaluation
 proceval eval --dataset out.jsonl --model mock-gpt --output results.json \
@@ -115,6 +119,8 @@ proceval export-hf out.jsonl --output-dir ./hf_export
 proceval push-hf out.jsonl --repo-id user/proceval-v1 [--private]   # needs $HF_TOKEN
 python scripts/build_benchmark.py --samples-per-domain 100 --output-dir ./proceval-v1.0 \
        [--publish --repo-id user/proceval-v1-0]
+python scripts/generate_official_v1.py [--quick]   # official artifacts/ release
+python scripts/generate_assets.py                 # docs/assets figures
 
 # interactive dashboard (requires the ui extra)
 proceval ui [--dataset out.jsonl] [--results results.json] [--port 8501]

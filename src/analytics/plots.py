@@ -94,12 +94,12 @@ def plot_compute_pareto(
             label="tier means",
             zorder=3,
         )
-        for x_value, y_value, tier in tier_points:
+        for index, (x_value, y_value, tier) in enumerate(tier_points):
             ax.annotate(
                 tier,
                 (x_value, y_value),
                 textcoords="offset points",
-                xytext=(6, 6),
+                xytext=(6, 8) if index % 2 == 0 else (6, -14),
                 fontsize=9,
                 fontweight="bold",
             )

@@ -1,0 +1,28 @@
+{
+  "num_rows": 300,
+  "columns": [
+    "id",
+    "domain",
+    "difficulty",
+    "prompt",
+    "canonical_solution",
+    "test_cases",
+    "entry_point",
+    "variant",
+    "answer",
+    "verification_status"
+  ],
+  "features": {
+    "id": "string",
+    "domain": "string",
+    "difficulty": "string",
+    "prompt": "string",
+    "canonical_solution": "string",
+    "test_cases": "string",
+    "entry_point": "string",
+    "variant": "string",
+    "answer": "string",
+    "verification_status": "string"
+  },
+  "generator": "proceval"
+}

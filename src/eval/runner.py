@@ -146,6 +146,8 @@ class EvaluationRunner:
                     samples_total=len(outcomes),
                     passed_count=passed_count,
                     outcomes=outcomes,
+                    prompt_tokens=sum(o.prompt_tokens for o in outcomes),
+                    completion_tokens=sum(o.completion_tokens for o in outcomes),
                 )
             )
             if progress_callback is not None:
@@ -166,6 +168,8 @@ class EvaluationRunner:
             completion_latency=LatencySummary.from_values(completion_latencies),
             error_counts=dict(error_counts),
             peak_memory_mb=monitor.peak_mb(),
+            total_prompt_tokens=sum(s.prompt_tokens for s in summaries),
+            total_completion_tokens=sum(s.completion_tokens for s in summaries),
         )
 
     async def _execute_sample(

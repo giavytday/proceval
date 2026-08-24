@@ -368,30 +368,27 @@ _TOPOLOGICAL_REFERENCE = textwrap.dedent(
     edges = data["edges"]
     target_vertex = data["target_vertex"]
 
-    indegree = [0] * n
     successors = [[] for _ in range(n)]
+    predecessors = [[] for _ in range(n)]
     for u, v in edges:
         successors[u].append(v)
-        indegree[v] += 1
+        predecessors[v].append(u)
 
-    ready = []
-    for vertex in range(n):
-        if indegree[vertex] == 0:
-            ready.append(vertex)
-    rounds = 0
-    current_round = -1
+    indegree = [len(preds) for preds in predecessors]
+    order = []
+    ready = [vertex for vertex in range(n) if indegree[vertex] < 1]
     while ready:
         ready.sort()
         current = ready.pop(0)
-        current_round += 1
+        order.append(current)
         if current == target_vertex:
-            rounds = current_round
             break
         for nxt in successors[current]:
             indegree[nxt] -= 1
-            if indegree[nxt] == 0:
+            if indegree[nxt] < 1:
                 ready.append(nxt)
-    print(rounds)
+
+    print(order.index(target_vertex))
     """
 )
 

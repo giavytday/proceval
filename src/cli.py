@@ -877,6 +877,21 @@ def ui(
     )
 
 
+@app.command()
+def demo(
+    seed: Annotated[
+        int, typer.Option("--seed", "-s", help="Seed driving the on-the-fly synthesis.")
+    ] = 7,
+    samples: Annotated[
+        int, typer.Option("--samples", "-n", min=1, help="Mock evaluation samples.")
+    ] = 3,
+) -> None:
+    """Live, self-contained walkthrough: synthesize, prove, mutate, evaluate."""
+    from src.demo import run_demo
+
+    run_demo(console, seed=seed, samples=samples)
+
+
 def main() -> None:
     """Console-script entry point."""
     app()
