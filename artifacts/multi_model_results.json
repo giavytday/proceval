@@ -1,0 +1,31 @@
+{
+  "created_at": "2026-08-24T20:07:26.168458+00:00",
+  "dataset": "artifacts/proceval_v1.jsonl",
+  "samples": 3,
+  "strategy": "flat",
+  "models": [
+    {
+      "model": "mock-gpt",
+      "mode": "mock",
+      "num_problems": 300,
+      "samples_per_problem": 3,
+      "strategy": "flat",
+      "samples_passed": 900,
+      "samples_total": 900,
+      "pass_at_k": {
+        "1": 1.0,
+        "2": 1.0,
+        "3": 1.0
+      },
+      "accuracy_by_domain": {
+        "arrays": 1.0,
+        "automata": 1.0,
+        "graphs": 1.0
+      },
+      "total_prompt_tokens": 202545,
+      "total_completion_tokens": 106146,
+      "avg_tokens_per_problem": 1029,
+      "error_counts": {}
+    }
+  ]
+}

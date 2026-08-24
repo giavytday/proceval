@@ -43,6 +43,8 @@ self-repair strategies.
 | `src/cli.py` | Typer CLI: `generate`, `verify`, `audit`, `eval`, `report`, `plot`, `export-hf`, `push-hf`, `ui`. |
 | `scripts/build_benchmark.py` | Curated `proceval-v1.0` release builder with validation gates. |
 | `scripts/generate_official_v1.py` | Official `proceval_v1` builder (artifacts/ + manifest with hashes & token footprint). |
+| `scripts/run_frontier_evals.py` | Multi-model benchmark runner -> `multi_model_results.json`, overlay Pareto, `LEADERBOARD.md`. |
+| `scripts/publish_release.py` | Artifact integrity checks + `HF_TOKEN`-gated `push-hf` publishing. |
 | `scripts/generate_assets.py` | Renders docs/assets figures from deterministic sample runs. |
 | `scripts/verify.sh` | Deterministic verifier: ruff + mypy + pytest + smoke benchmark. |
 | `scripts/agent-task.sh` | Autonomous agent loop with circuit breakers and gated commits. |
@@ -121,6 +123,8 @@ python scripts/build_benchmark.py --samples-per-domain 100 --output-dir ./procev
        [--publish --repo-id user/proceval-v1-0]
 python scripts/generate_official_v1.py [--quick]   # official artifacts/ release
 python scripts/generate_assets.py                 # docs/assets figures
+python scripts/run_frontier_evals.py --models mock-gpt,gpt-4o-mini   # multi-model leaderboard
+python scripts/publish_release.py --repo-id user/proceval-v1         # integrity + publish
 
 # interactive dashboard (requires the ui extra)
 proceval ui [--dataset out.jsonl] [--results results.json] [--port 8501]

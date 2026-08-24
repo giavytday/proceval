@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -11,7 +11,7 @@ import matplotlib
 matplotlib.use("Agg")  # noqa: E402 -- headless-safe backend; precedes pyplot import
 import matplotlib.pyplot as plt  # noqa: E402
 
-from src.eval.metrics import ErrorCategory, EvaluationReport  # noqa: E402
+from src.eval.metrics import ErrorCategory, EvaluationReport, ProblemSummary  # noqa: E402
 
 FigureDestination = str | Path
 
@@ -49,6 +49,20 @@ def _save(fig: plt.Figure, destination: FigureDestination) -> FigureDestination:
     return destination
 
 
+def _tier_points(problems: list[ProblemSummary]) -> list[tuple[float, float, str]]:
+    """Mean (tokens, accuracy) per difficulty tier, sorted by token spend."""
+    points: list[tuple[float, float, str]] = []
+    for tier in TIER_ORDER:
+        members = [p for p in problems if p.difficulty == tier]
+        if not members:
+            continue
+        mean_tokens = sum(max(p.total_tokens, 1) for p in members) / len(members)
+        mean_accuracy = sum(p.accuracy for p in members) / len(members)
+        points.append((mean_tokens, mean_accuracy, tier))
+    points.sort(key=lambda item: item[0])
+    return points
+
+
 def plot_compute_pareto(
     report: EvaluationReport,
     destination: FigureDestination,
@@ -70,14 +84,7 @@ def plot_compute_pareto(
         color = _DOMAIN_COLORS.get(problem.domain, "#777777")
         ax.scatter(tokens, problem.accuracy, s=28, alpha=0.55, color=color, edgecolors="none")
 
-    tier_points: list[tuple[float, float, str]] = []
-    for tier in TIER_ORDER:
-        members = [p for p in problems if p.difficulty == tier]
-        if not members:
-            continue
-        mean_tokens = sum(max(p.total_tokens, 1) for p in members) / len(members)
-        mean_accuracy = sum(p.accuracy for p in members) / len(members)
-        tier_points.append((mean_tokens, mean_accuracy, tier))
+    tier_points = _tier_points(problems)
 
     if tier_points:
         tier_points.sort(key=lambda item: item[0])
@@ -252,11 +259,70 @@ def save_report_figures(
     return produced
 
 
+def plot_multi_model_pareto(
+    model_reports: Mapping[str, EvaluationReport],
+    destination: FigureDestination,
+) -> FigureDestination:
+    """Overlay per-model tier frontiers on one tokens-vs-accuracy canvas.
+
+    Each model contributes a colored tier-mean staircase; all problems from all
+    models appear as a light shared scatter for context.
+    """
+    fig, ax = plt.subplots(figsize=(8.0, 5.5))
+    palette = plt.get_cmap("tab10")
+    any_points = False
+
+    for index, (model_name, report) in enumerate(sorted(model_reports.items())):
+        problems = [p for p in report.problems if p.samples_total > 0]
+        if not problems:
+            continue
+        any_points = True
+        color = palette(index % 10)
+        for problem in problems:
+            ax.scatter(
+                max(problem.total_tokens, 1),
+                problem.accuracy,
+                s=14,
+                alpha=0.18,
+                color=color,
+                edgecolors="none",
+            )
+        tier_points = _tier_points(problems)
+        if tier_points:
+            xs = [point[0] for point in tier_points]
+            ys = [point[1] for point in tier_points]
+            ax.plot(
+                xs,
+                ys,
+                linestyle="--",
+                marker="o",
+                color=color,
+                linewidth=2.0,
+                markersize=6,
+                label=model_name,
+                zorder=3,
+            )
+
+    if not any_points:
+        ax.text(0.5, 0.5, "no sampled problems in reports", ha="center", va="center")
+        return _save(fig, destination)
+
+    ax.set_xscale("log")
+    ax.set_xlabel("Token budget per problem (prompt + completion, log scale)")
+    ax.set_ylabel("Pass rate (passed / sampled)")
+    ax.set_ylim(-0.05, 1.05)
+    ax.set_title("Multi-model compute--accuracy Pareto")
+    ax.grid(True, which="both", alpha=0.3)
+    ax.legend(loc="lower right", fontsize=8, framealpha=0.9)
+    return _save(fig, destination)
+
+
 __all__ = [
     "MutationAccuracyPoint",
     "TIER_ORDER",
     "plot_compute_pareto",
     "plot_error_breakdown",
     "plot_mutation_vs_accuracy",
+    "plot_multi_model_pareto",
     "save_report_figures",
 ]

@@ -274,3 +274,25 @@ pytest -v
 in its own process group, under `RLIMIT_CPU` / `RLIMIT_AS` / `RLIMIT_FSIZE`
 (POSIX), plus a wall-clock watchdog that `SIGKILL`s the whole group. macOS does
 not strictly enforce `RLIMIT_AS`; the quota is authoritative on Linux.
+
+## Multi-model leaderboard & release helper
+
+```bash
+python scripts/run_frontier_evals.py --models mock-gpt,gpt-4o-mini,claude-3-5-haiku
+```
+
+Evaluates every model over `artifacts/proceval_v1.jsonl` (falling back to the
+offline mock replay when a provider API key is absent), writes
+`artifacts/multi_model_results.json`, overlays all model frontiers in
+`docs/assets/multi_model_pareto.png`, and renders `LEADERBOARD.md` with
+per-domain accuracies (Array / DAG / DFA), Pass@1, Pass@5, and average token
+cost per problem.
+
+```bash
+python scripts/publish_release.py --repo-id user/proceval-v1 [--private]
+```
+
+Verifies release integrity (SHA-256 hashes, row counts, domain/difficulty
+distributions, per-row verification evidence) and, when `HF_TOKEN` is set,
+publishes via `proceval push-hf`. Without a token the publish step is skipped
+with exit code 0.
