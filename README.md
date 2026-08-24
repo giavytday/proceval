@@ -64,6 +64,8 @@ pip install -e ".[dev,hf]"     # hf extra: pandas + pyarrow for Parquet export
 | `proceval report R.json` | Rich tables: Pass@k, latencies, failure breakdowns, per-problem results. |
 | `proceval plot --results R.json --output-dir ./figures [--dataset D.jsonl]` | Compute-Pareto, failure heatmap, mutation-vs-accuracy figures. |
 | `proceval export-hf D.jsonl --output-dir ./hf_export` | Parquet export with standard HF columns. |
+| `proceval push-hf D.jsonl --repo-id user/name [--private]` | Upload to the Hub with an auto-generated dataset card (`$HF_TOKEN`). |
+| `proceval ui [--dataset D.jsonl] [--results R.json] [--port P]` | Interactive Streamlit dashboard. |
 
 ## Generated domains
 
@@ -146,15 +148,39 @@ assignments), and boolean flags (`True` ↔ `False`). Each mutant executes insid
 the sandbox; a differing output, crash, or timeout counts as a *kill*. The
 command exits nonzero and lists any surviving mutants.
 
-## Hugging Face export
+## Hugging Face export & Hub publishing
 
 ```bash
 proceval export-hf dataset.jsonl --output-dir ./hf_export
+proceval push-hf dataset.jsonl --repo-id user/proceval-v1 --private
 ```
 
-Parquet shard with standard columns — `id`, `domain`, `difficulty`, `prompt`,
-`canonical_solution`, `test_cases`, `entry_point` — plus `variant`, `answer`,
-and `verification_status`. Requires the optional `hf` extra.
+`export-hf` writes a Parquet shard with standard columns — `id`, `domain`,
+`difficulty`, `prompt`, `canonical_solution`, `test_cases`, `entry_point` —
+plus `variant`, `answer`, and `verification_status`.
+
+`push-hf` goes further and creates/updates a Hub dataset repository containing
+`README.md` (auto-generated dataset card with domain breakdowns, difficulty
+distribution, and the formal verification guarantees), `data/train.jsonl`, and
+`data/train.parquet`. Authentication uses `--token` or `$HF_TOKEN`. The release
+builder can publish in one step:
+`python scripts/build_benchmark.py --publish --repo-id user/proceval-v1-0`.
+Both features require the optional `hf` extra.
+
+## Interactive dashboard
+
+```bash
+proceval ui --dataset dataset.jsonl --results eval_results.json --port 8501
+```
+
+Three tabs (requires the optional `ui` extra):
+
+- **Problem Explorer** — browse generated problems, target invariants, Z3
+  constraint formulas, reference solutions, and verified test cases.
+- **Mutation Inspector** — reference vs. mutant side-by-side unified diffs per
+  AST mutation site, plus an on-demand kill log.
+- **Evaluation Leaderboard** — Plotly Pass@k bars, failure-mode heatmap, and a
+  compute-vs-accuracy scatter.
 
 ## Docker
 

@@ -157,7 +157,24 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--output-dir", type=Path, default=Path(RELEASE_NAME))
     parser.add_argument("--seed", type=int, default=20260101)
     parser.add_argument("--skip-mutation-audit", action="store_true")
+    parser.add_argument(
+        "--publish",
+        action="store_true",
+        help="Upload the release to the Hugging Face Hub after validation gates pass.",
+    )
+    parser.add_argument(
+        "--repo-id",
+        type=str,
+        default="",
+        help="Hub dataset repo id for --publish (e.g. 'user/proceval-v1-0').",
+    )
+    parser.add_argument("--private", action="store_true", help="Create the Hub repo as private.")
+    parser.add_argument(
+        "--hf-token", type=str, default=None, help="Hub token (defaults to $HF_TOKEN)."
+    )
     args = parser.parse_args(argv)
+    if args.publish and not args.repo_id:
+        parser.error("--repo-id is required when --publish is set")
 
     output_dir = args.output_dir.expanduser()
     console.rule(f"[bold cyan]{RELEASE_NAME} builder")
@@ -229,6 +246,26 @@ def main(argv: list[str] | None = None) -> int:
     }
     manifest_path = output_dir / "manifest.json"
     manifest_path.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+
+    if args.publish:
+        from src.exporters.hf_publisher import HfPublishError, publish_dataset
+
+        try:
+            with console.status(f"Publishing to {args.repo_id}..."):
+                hub_url = publish_dataset(
+                    problems,
+                    repo_id=args.repo_id,
+                    private=args.private,
+                    token=args.hf_token,
+                    dataset_name=RELEASE_NAME,
+                    base_seed=args.seed,
+                )
+        except HfPublishError as exc:
+            console.print(f"[bold red]Hub publish failed:[/bold red] {exc}")
+            return 1
+        manifest["hub_url"] = hub_url
+        manifest_path.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+        console.print(f"[bold green]Published:[/bold green] {hub_url}")
 
     console.print(
         f"[bold green]Release ready:[/bold green] {len(problems)} problems -> "

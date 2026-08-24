@@ -86,6 +86,7 @@ class MutationReport:
     survived: int
     kill_score: float
     survivors: tuple[MutantOutcome, ...] = field(default_factory=tuple)
+    outcomes: tuple[MutantOutcome, ...] = field(default_factory=tuple)
     duration_ms: float = 0.0
 
     @property
@@ -223,6 +224,7 @@ class AstMutator:
             survived=len(survivors),
             kill_score=score,
             survivors=survivors,
+            outcomes=tuple(outcomes),
             duration_ms=duration_ms,
         )
 

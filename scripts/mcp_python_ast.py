@@ -106,7 +106,9 @@ def tool_stats(args: dict[str, Any]) -> dict[str, Any]:
         "lines_total": len(lines),
         "lines_blank": sum(1 for line in lines if not line.strip()),
         "docstring_lines": len(docstring.splitlines()),
-        "functions": sum(isinstance(n, ast.FunctionDef | ast.AsyncFunctionDef) for n in ast.walk(tree)),
+        "functions": sum(
+            isinstance(n, ast.FunctionDef | ast.AsyncFunctionDef) for n in ast.walk(tree)
+        ),
         "classes": sum(isinstance(n, ast.ClassDef) for n in ast.walk(tree)),
         "max_ast_depth": _max_ast_depth(tree),
     }

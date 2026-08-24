@@ -37,7 +37,9 @@ self-repair strategies.
 | `src/analytics/plots.py` | Matplotlib (Agg) figures: compute Pareto, failure heatmap, mutation-vs-accuracy. |
 | `src/exporters/jsonl.py` | Dataset serialization/deserialization (one verified problem per line). |
 | `src/exporters/hf_dataset.py` | Hugging Face records + Parquet export (optional `hf` extra). |
-| `src/cli.py` | Typer CLI: `generate`, `verify`, `audit`, `eval`, `report`, `plot`, `export-hf`. |
+| `src/exporters/hf_publisher.py` | Direct Hub upload via `HfApi` + auto-generated dataset cards (`push-hf`). |
+| `src/ui/app.py` | Streamlit dashboard (Problem Explorer, Mutation Inspector, Leaderboard); helpers are pure and unit-tested without Streamlit. |
+| `src/cli.py` | Typer CLI: `generate`, `verify`, `audit`, `eval`, `report`, `plot`, `export-hf`, `push-hf`, `ui`. |
 | `scripts/build_benchmark.py` | Curated `proceval-v1.0` release builder with validation gates. |
 | `scripts/verify.sh` | Deterministic verifier: ruff + mypy + pytest + smoke benchmark. |
 | `scripts/agent-task.sh` | Autonomous agent loop with circuit breakers and gated commits. |
@@ -110,7 +112,12 @@ proceval plot --results results.json --output-dir ./figures
 
 # export / release
 proceval export-hf out.jsonl --output-dir ./hf_export
-python scripts/build_benchmark.py --samples-per-domain 100 --output-dir ./proceval-v1.0
+proceval push-hf out.jsonl --repo-id user/proceval-v1 [--private]   # needs $HF_TOKEN
+python scripts/build_benchmark.py --samples-per-domain 100 --output-dir ./proceval-v1.0 \
+       [--publish --repo-id user/proceval-v1-0]
+
+# interactive dashboard (requires the ui extra)
+proceval ui [--dataset out.jsonl] [--results results.json] [--port 8501]
 
 # harness
 ./scripts/verify.sh [--silent]            # ruff + mypy + pytest + smoke benchmark

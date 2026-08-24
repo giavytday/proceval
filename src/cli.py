@@ -755,6 +755,128 @@ def plot(
     console.print(figures_table)
 
 
+@app.command(name="push-hf")
+def push_hf(
+    dataset: Annotated[
+        Path, typer.Argument(exists=True, dir_okay=False, readable=True, help="JSONL dataset path.")
+    ],
+    repo_id: Annotated[
+        str, typer.Option("--repo-id", help="Target Hub dataset repo, e.g. 'user/proceval-v1'.")
+    ],
+    private: Annotated[
+        bool, typer.Option("--private", help="Create the repository as private.")
+    ] = False,
+    token: Annotated[
+        str | None,
+        typer.Option("--token", envvar="HF_TOKEN", help="Hub token (defaults to $HF_TOKEN)."),
+    ] = None,
+    dataset_name: Annotated[
+        str, typer.Option("--dataset-name", help="Card title for the dataset card.")
+    ] = "proceval-dataset",
+) -> None:
+    """Upload a dataset to the Hugging Face Hub with a generated dataset card."""
+    try:
+        problems = load_dataset(dataset)
+    except (ValueError, FileNotFoundError) as exc:
+        error_console.print(f"[red]Failed to load dataset:[/red] {exc}")
+        raise typer.Exit(code=1) from None
+    if not problems:
+        error_console.print("[yellow]Dataset contains no problems.[/yellow]")
+        raise typer.Exit(code=0)
+
+    from src.exporters.hf_publisher import HfPublishError, publish_dataset
+
+    try:
+        with console.status(f"Uploading {len(problems)} problem(s) to {repo_id}..."):
+            url = publish_dataset(
+                problems,
+                repo_id=repo_id,
+                private=private,
+                token=token,
+                dataset_name=dataset_name,
+            )
+    except HfPublishError as exc:
+        error_console.print(f"[red]{exc}[/red]")
+        raise typer.Exit(code=1) from None
+
+    upload_table = Table(title="Hugging Face Upload", show_header=False, header_style="bold cyan")
+    upload_table.add_column("Key", style="bold")
+    upload_table.add_column("Value")
+    upload_table.add_row("Repository", repo_id)
+    upload_table.add_row("Visibility", "private" if private else "public")
+    upload_table.add_row("Problems", str(len(problems)))
+    upload_table.add_row("URL", url)
+    console.print(upload_table)
+
+
+@app.command()
+def ui(
+    dataset: Annotated[
+        Path | None,
+        typer.Option(
+            "--dataset",
+            exists=True,
+            dir_okay=False,
+            readable=True,
+            help="Dataset to preload into the Problem Explorer.",
+        ),
+    ] = None,
+    results: Annotated[
+        Path | None,
+        typer.Option(
+            "--results",
+            exists=True,
+            dir_okay=False,
+            readable=True,
+            help="Evaluation report to preload into the Leaderboard.",
+        ),
+    ] = None,
+    port: Annotated[
+        int, typer.Option("--port", min=1, max=65535, help="Port for the Streamlit server.")
+    ] = 8501,
+) -> None:
+    """Launch the interactive Streamlit dashboard."""
+    import importlib.util
+    import os
+    import subprocess
+    import sys
+
+    if importlib.util.find_spec("streamlit") is None:
+        error_console.print(
+            '[red]Streamlit is not installed.[/red] Install with pip install "proceval[ui]"'
+        )
+        raise typer.Exit(code=1)
+
+    app_path = Path(__file__).with_name("ui").joinpath("app.py").resolve()
+    if not app_path.exists():
+        error_console.print(f"[red]Dashboard module not found at {app_path}[/red]")
+        raise typer.Exit(code=1)
+
+    env = os.environ.copy()
+    if dataset is not None:
+        env["PROCEVAL_UI_DATASET"] = str(dataset.expanduser().resolve())
+    if results is not None:
+        env["PROCEVAL_UI_RESULTS"] = str(results.expanduser().resolve())
+
+    console.print(f"[bold cyan]Launching proceval dashboard[/bold cyan] on port {port}")
+    raise typer.Exit(
+        subprocess.call(
+            [
+                sys.executable,
+                "-m",
+                "streamlit",
+                "run",
+                str(app_path),
+                "--server.port",
+                str(port),
+                "--server.headless",
+                "true",
+            ],
+            env=env,
+        )
+    )
+
+
 def main() -> None:
     """Console-script entry point."""
     app()
