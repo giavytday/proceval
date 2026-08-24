@@ -178,7 +178,13 @@ same gates into one command. Both require the `hf` extra.
 
 ![Failure-mode distribution by domain](docs/assets/domain_breakdown.png)
 
-## Development
+## Development & Agentic Harness
+
+`proceval` was bootstrapped and iterated using a spec-driven agentic workflow powered by **Ox Alpha** (1M context) via OpenCode, paired with deterministic verification gates:
+
+- **Formal Invariant Verification:** Every generated domain schema is validated against First-Order Logic constraints via Z3 before inclusion.
+- **AST Mutation Gates:** Automated AST-level fuzzer verifies that 100% of synthetic mutants are killed by reference test suites.
+- **Spec Verification Loop:** Changes were validated continuously against `./scripts/verify.sh` (Ruff, MyPy, Pytest, and sandbox smoke runs).
 
 ```bash
 pip install -e ".[dev,hf,ui]"
