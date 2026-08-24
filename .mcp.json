@@ -1,0 +1,19 @@
+{
+  "mcpServers": {
+    "filesystem": {
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-filesystem", "."],
+      "env": {}
+    },
+    "git": {
+      "command": "uvx",
+      "args": ["mcp-server-git", "--repository", "."],
+      "env": {}
+    },
+    "python-ast": {
+      "command": "python",
+      "args": ["scripts/mcp_python_ast.py"],
+      "env": {}
+    }
+  }
+}

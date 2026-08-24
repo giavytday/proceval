@@ -1,0 +1,192 @@
+# proceval — Procedural Benchmark Generator
+
+`proceval` procedurally synthesizes algorithmic benchmark problems whose inputs,
+solutions, and solution *uniqueness* are formally proven with the
+[Z3 SMT solver](https://github.com/Z3Prover/z3). Every problem ships with a
+machine-checkable `VerificationResult`, reference tests, a reference solution
+that survives 100% AST-mutation audits, and hooks for evaluating LLMs against
+the release — including test-time compute scaling studies and
+publication-quality analytics.
+
+## Architecture
+
+```
+                        ┌─────────────────────────────────────────────┐
+                        │                  CLI (typer)                │
+                        │  generate  verify  audit  eval  report      │
+                        │  export-hf  plot                            │
+                        └───────┬──────────────────────────┬──────────┘
+                                │                          │
+              ┌─────────────────▼───────────┐   ┌──────────▼──────────┐
+              │      generators/            │   │      eval/          │
+              │  array_invariants (arrays)  │   │  client.py  (LLMs,  │
+              │  graph_invariants (graphs)  │   │            mock)    │
+              │  state_machine   (automata) │   │  runner.py  (flat)  │
+              │  base.py  (registry)        │   │  search.py  (BoN,   │
+              └───────┬─────────────────────┘   │             repair) │
+                      │                         │  metrics.py (pass@k)│
+              ┌───────▼─────────────────────┐   └──────────┬──────────┘
+              │      core/                  │              │
+              │  schema.py    (pydantic v2) │   ┌──────────▼──────────┐
+              │  verifier.py  (Z3 SAT+uniq) │   │    analytics/       │
+              │  sandbox.py   (rlimits)     │   │  Pareto / heatmap / │
+              │  mutator.py   (AST muts)    │   │  mutation-vs-acc    │
+              └───────┬─────────────────────┘   └──────────┬──────────┘
+                      │                                    │
+              ┌───────▼────────────────────────────────────▼──────────┐
+              │                 exporters/                             │
+              │     jsonl.py (datasets)   hf_dataset.py (Parquet)      │
+              └────────────────────────────────────────────────────────┘
+```
+
+Every generated problem flows through the same pipeline:
+**construct → Z3 existence proof → Z3 uniqueness proof (model exclusion) →
+brute-force oracle cross-check → mutation audit gate → export.**
+
+## Installation
+
+Requires Python 3.11+.
+
+```bash
+python3.11 -m venv .venv
+source .venv/bin/activate
+pip install -e ".[dev,hf]"     # hf extra: pandas + pyarrow for Parquet export
+```
+
+## CLI reference
+
+| Command | Purpose |
+| ------- | ------- |
+| `proceval generate --num-samples N --domain [arrays\|graphs\|automata] --difficulty [easy\|medium\|hard\|extreme] --seed S --output D.jsonl` | Generate Z3-verified problems. |
+| `proceval verify D.jsonl` | Re-prove satisfiability + uniqueness of every stored problem. |
+| `proceval audit D.jsonl` | AST-mutation fuzzing of reference solutions; requires 100% kill. |
+| `proceval eval --dataset D.jsonl --model M --output R.json --samples N [--mock] [--strategy flat\|best-of-n\|sequential-repair] [--max-turns M]` | Evaluate a model (real API via `OPENAI_API_KEY`/`OPENAI_BASE_URL`, or offline mock). |
+| `proceval report R.json` | Rich tables: Pass@k, latencies, failure breakdowns, per-problem results. |
+| `proceval plot --results R.json --output-dir ./figures [--dataset D.jsonl]` | Compute-Pareto, failure heatmap, mutation-vs-accuracy figures. |
+| `proceval export-hf D.jsonl --output-dir ./hf_export` | Parquet export with standard HF columns. |
+
+## Generated domains
+
+| Variant | Domain | Task | Uniqueness argument |
+| ------- | ------ | ---- | ------------------- |
+| `equilibrium_index` | `arrays` | Index splitting a strictly positive array into equal sums. | Strict positivity ⇒ at most one. |
+| `monotonic_split` | `arrays` | Smallest index `k` with `A[k] >= T` in a bounded non-decreasing array. | Minimality of first qualifying index. |
+| `dag_reachability` | `graphs` | Count vertices reachable from a source. | Exact set characterization (closure + support). |
+| `dag_shortest_path` | `graphs` | Minimum-weight path between two vertices. | Min-fixpoint over distance variables. |
+| `dag_topological_position` | `graphs` | Removal round under lexicographic Kahn's algorithm. | Greedy-minimality implications pin one schedule. |
+| `dfa_string_acceptance` | `automata` | Count length-`L` strings a DFA accepts. | Layer-DP flow conservation fixpoint. |
+| `dfa_product_reachability` | `automata` | Reachable pairs in the product of two equivalent DFAs. | BFS-depth chain excludes cycles. |
+
+## Difficulty tiers
+
+`--difficulty` scales instance dimensions (explicit `--min-length/--max-length`
+always override):
+
+| Tier | Arrays `n` | Graph vertices | DFA states | String length |
+| ---- | ---------- | -------------- | ---------- | ------------- |
+| easy | 3–5 | 3–4 (ρ≈0.22) | 2–3 | 2 |
+| medium | 5–12 | 4–7 (ρ≈0.35) | 3–5 | 2–4 |
+| hard | 10–14 | 6–8 (ρ≈0.45) | 4–6 | 3–6 |
+| extreme | 15–24 | 7–8 (ρ≈0.55) | 5–6 | 5–9 |
+
+## Test-time compute scaling
+
+`src/eval/search.py` implements two strategies with full token accounting
+(prompt + completion, per problem and per turn):
+
+- **Parallel Best-of-N** — sample `--samples` trajectories, select the first
+  passing all dynamic tests.
+- **Sequential Self-Repair** — up to `--max-turns` repair rounds where compiler
+  tracebacks and failed assertion diffs are fed back to the model.
+
+```bash
+proceval eval --dataset dataset.jsonl --model gpt-4o-mini \
+              --strategy sequential-repair --samples 1 --max-turns 4 \
+              --output repair_results.json
+```
+
+## Analytics
+
+```bash
+proceval plot --results eval_search_results.json --output-dir ./figures
+```
+
+Produces `compute_pareto.png`, `error_breakdown.png`, and
+`mutation_vs_accuracy.png` (200 dpi, Agg backend, domain-colored). Sample
+outputs generated from the mock pipeline live in [`docs/figures/`](docs/figures/).
+
+![Compute-Accuracy Pareto frontier](docs/figures/compute_pareto.png)
+
+*Compute–accuracy Pareto: per-problem token spend (log scale) vs. pass rate,
+with difficulty-tier means connected as a frontier staircase.*
+
+![Mutation kill vs accuracy](docs/figures/mutation_vs_accuracy.png)
+
+*Verification strength (AST-mutation kill score) vs. task accuracy, with a
+least-squares fit — problems whose references are weakly tested are exposed as
+low-kill/low-accuracy outliers.*
+
+## Standard release: `proceval-v1.0`
+
+```bash
+python scripts/build_benchmark.py --samples-per-domain 100 --output-dir ./proceval-v1.0
+```
+
+Builds a balanced set (100 arrays + 100 graphs + 100 automata, split evenly
+across difficulty tiers), gates the release on **100% Z3 uniqueness** and a
+**100% mutation kill score**, then writes `benchmark.jsonl`,
+`hf/train-00000-of-00001.parquet`, and `manifest.json`.
+
+## Mutation auditing
+
+`proceval audit <dataset.jsonl>` runs AST mutation fuzzing against every stored
+reference solution. The mutator flips comparison operators (`>` ↔ `>=`,
+`==` ↔ `!=`), boundary arithmetic (`+ 1` ↔ `- 1`, including augmented
+assignments), and boolean flags (`True` ↔ `False`). Each mutant executes inside
+the sandbox; a differing output, crash, or timeout counts as a *kill*. The
+command exits nonzero and lists any surviving mutants.
+
+## Hugging Face export
+
+```bash
+proceval export-hf dataset.jsonl --output-dir ./hf_export
+```
+
+Parquet shard with standard columns — `id`, `domain`, `difficulty`, `prompt`,
+`canonical_solution`, `test_cases`, `entry_point` — plus `variant`, `answer`,
+and `verification_status`. Requires the optional `hf` extra.
+
+## Docker
+
+```bash
+docker build -t proceval .
+docker run --rm --memory 1g --cpus 2 proceval generate \
+    --num-samples 5 --domain arrays --difficulty hard --output /home/proceval/d.jsonl
+```
+
+The image is Python 3.11-slim with Z3 pre-installed (via the `z3-solver`
+wheel), runs unprivileged, and the sandbox quotas (`RLIMIT_CPU`, `RLIMIT_AS`,
+`RLIMIT_FSIZE`) are authoritative on Linux — combine with `--memory`/`--cpus`
+for host-level isolation.
+
+## CI
+
+`.github/workflows/ci.yml` runs on Python 3.11/3.12: `ruff check`,
+`ruff format --check`, `mypy src`, `pytest -v`, plus a Docker build +
+CLI smoke test.
+
+## Development
+
+```bash
+pip install -e ".[dev,hf]"
+ruff check src tests scripts && ruff format --check src tests scripts
+mypy src
+pytest -v
+```
+
+## Sandbox notes
+
+`src/core/sandbox.py` runs code with `[sys.executable, "-I", "-c", <code>]`,
+in its own process group, under `RLIMIT_CPU` / `RLIMIT_AS` / `RLIMIT_FSIZE`
+(POSIX), plus a wall-clock watchdog that `SIGKILL`s the whole group. macOS does
+not strictly enforce `RLIMIT_AS`; the quota is authoritative on Linux.

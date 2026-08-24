@@ -1,0 +1,127 @@
+name: Agent Dispatch
+
+# Async implementation dispatch: comment `/implement <task>` on an issue and
+# the autonomous agent loop (scripts/agent-task.sh) runs with verification
+# logs, opening a pull request when the deterministic verifier passes.
+
+on:
+  issue_comment:
+    types: [created]
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+
+concurrency:
+  group: agent-dispatch-${{ github.event.issue.number }}
+  cancel-in-progress: false
+
+jobs:
+  dispatch:
+    name: Run agent loop
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    if: >-
+      ${{ github.event.issue.pull_request == null &&
+          startsWith(github.event.comment.body, '/implement') }}
+    steps:
+      - name: Acknowledge dispatch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh issue comment "${{ github.event.issue.number }}" \
+            --body "Agent dispatch accepted; running \`scripts/agent-task.sh\`."
+
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Install package with dev + hf extras
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev,hf]"
+
+      - name: Extract task description
+        id: task
+        env:
+          COMMENT_BODY: ${{ github.event.comment.body }}
+        run: |
+          TASK="${COMMENT_BODY#/implement}"
+          TASK="${TASK#"${TASK%%[![:space:]]*}"}"
+          if [[ -z "$TASK" ]]; then
+            TASK="Address the request in this issue."
+          fi
+          {
+            echo "task<<TASK_EOF"
+            echo "$TASK"
+            echo "TASK_EOF"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Configure git identity
+        run: |
+          git config user.name "proceval-agent[bot]"
+          git config user.email "agent@users.noreply.github.com"
+
+      - name: Run agent task loop
+        id: agent
+        env:
+          AGENT_CMD: ${{ vars.AGENT_CMD || 'claude --dangerously-skip-permissions -p' }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          MAX_ITERATIONS: 5
+        run: |
+          set -o pipefail
+          ./scripts/agent-task.sh "${{ steps.task.outputs.task }}" 2>&1 | tee agent_run.log
+          BRANCH="$(grep -o 'AGENT_BRANCH=[^[:space:]]*' agent_run.log | head -1 | cut -d= -f2)"
+          if [[ -z "$BRANCH" ]]; then
+            echo "branch=" >> "$GITHUB_OUTPUT"
+          else
+            echo "branch=$BRANCH" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Upload validation logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: agent-validation-logs-${{ github.event.issue.number }}
+          path: agent_run.log
+          if-no-files-found: ignore
+
+      - name: Open pull request
+        if: ${{ steps.agent.outputs.branch != '' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ steps.agent.outputs.branch }}
+          ISSUE: ${{ github.event.issue.number }}
+        run: |
+          git push origin "$BRANCH"
+          gh pr create \
+            --head "$BRANCH" \
+            --base "${{ github.ref_name }}" \
+            --title "agent: implement task from #$ISSUE" \
+            --body "Autonomous implementation dispatched from #$ISSUE.
+
+          \`./scripts/verify.sh\` (ruff + mypy + pytest + smoke benchmark) passed
+          on the head commit before this PR was opened. Full validation logs are
+          attached to the workflow run as artifacts."
+
+      - name: Report outcome on issue
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ steps.agent.outputs.branch }}
+          ISSUE: ${{ github.event.issue.number }}
+          OUTCOME: ${{ job.status }}
+        run: |
+          if [[ -n "$BRANCH" ]]; then
+            BODY="Agent loop finished with status **$OUTCOME**; branch \`$BRANCH\` is ready for review."
+          else
+            BODY="Agent loop finished with status **$OUTCOME** without producing a committable diff. See the workflow artifacts for validation logs."
+          fi
+          gh issue comment "$ISSUE" --body "$BODY"
